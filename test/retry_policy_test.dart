@@ -1,4 +1,4 @@
-import 'package:auto_redial/models/retry_policy.dart';
+import 'package:auto_redial/core/models/retry_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

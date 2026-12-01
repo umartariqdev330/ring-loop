@@ -31,8 +31,8 @@ void main() {
   testWidgets('tabs show dialer, activity and settings', (tester) async {
     await pumpApp(tester, {'onboarding_done': true});
 
-    expect(find.text('Who to call'), findsOneWidget);
-    expect(find.text('Calling plan'), findsOneWidget);
+    expect(find.text('TARGET NUMBER'), findsOneWidget);
+    expect(find.text('CALLING RHYTHM'), findsOneWidget);
 
     await tester.tap(find.text('Activity'));
     await tester.pumpAndSettle();
@@ -40,7 +40,7 @@ void main() {
 
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    expect(find.text('Retry settings'), findsOneWidget);
+    expect(find.text('RETRY SETTINGS'), findsOneWidget);
     expect(find.text('Default Phone app'), findsOneWidget);
   });
 
@@ -57,5 +57,37 @@ void main() {
     await tester.enterText(find.byType(TextField), '03001234567');
     await tester.pump();
     expect(startButton().onPressed, isNotNull);
+  });
+
+  testWidgets('dialpad and presets work end-to-end into live session', (
+    tester,
+  ) async {
+    final service = FakeCallService();
+    SharedPreferences.setMockInitialValues({'onboarding_done': true});
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(AutoRedialApp(callService: service));
+    await tester.pumpAndSettle();
+
+    // Tap preset "Fast Retry"
+    await tester.tap(find.text('Fast Retry'));
+    await tester.pump();
+
+    // Enter number and start
+    await tester.enterText(find.byType(TextField), '03001234567');
+    await tester.pump();
+    await tester.tap(find.text('START AUTO-REDIAL'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Live Session'), findsOneWidget);
+    expect(find.text('STOP SESSION'), findsOneWidget);
+
+    await tester.tap(find.text('STOP SESSION'));
+    await tester.pumpAndSettle();
+    expect(find.text('Session Summary'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
   });
 }

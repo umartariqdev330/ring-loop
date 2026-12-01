@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:auto_redial/models/call_error.dart';
-import 'package:auto_redial/models/call_state.dart';
-import 'package:auto_redial/models/retry_policy.dart';
-import 'package:auto_redial/services/call_service.dart';
+import 'package:auto_redial/core/models/call_error.dart';
+import 'package:auto_redial/core/models/call_state.dart';
+import 'package:auto_redial/core/models/retry_policy.dart';
+import 'package:auto_redial/core/services/call_service.dart';
 
 /// In-memory [CallService] that records calls and lets tests emit events.
 class FakeCallService implements CallService {

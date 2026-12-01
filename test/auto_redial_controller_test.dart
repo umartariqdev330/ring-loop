@@ -1,10 +1,10 @@
-import 'package:auto_redial/controllers/auto_redial_controller.dart';
-import 'package:auto_redial/models/auto_redial_state.dart';
-import 'package:auto_redial/models/call_attempt.dart';
-import 'package:auto_redial/models/call_error.dart';
-import 'package:auto_redial/models/call_state.dart';
-import 'package:auto_redial/models/retry_policy.dart';
-import 'package:auto_redial/services/call_service.dart';
+import 'package:auto_redial/core/models/auto_redial_state.dart';
+import 'package:auto_redial/core/models/call_attempt.dart';
+import 'package:auto_redial/core/models/call_error.dart';
+import 'package:auto_redial/core/models/call_state.dart';
+import 'package:auto_redial/core/models/retry_policy.dart';
+import 'package:auto_redial/core/services/call_service.dart';
+import 'package:auto_redial/features/session/controllers/auto_redial_controller.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 

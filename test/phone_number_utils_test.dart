@@ -1,4 +1,4 @@
-import 'package:auto_redial/utils/phone_number_utils.dart';
+import 'package:auto_redial/core/utils/phone_number_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
