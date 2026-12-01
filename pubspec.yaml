@@ -1,0 +1,23 @@
+name: auto_redial
+description: "Automatically retry an outgoing cellular call until it connects or the retry limit is reached."
+publish_to: 'none'
+version: 1.1.0+2
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Persists retry settings (and, if enabled, the last number) locally.
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Deterministic timers in controller tests.
+  fake_async: ^1.3.3
+
+flutter:
+  uses-material-design: true

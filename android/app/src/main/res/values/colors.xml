@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_dark">#FF004D40</color>
+    <color name="brand">#FF00897B</color>
+    <color name="brand_light">#FF26A69A</color>
+    <color name="call_background">#FF0B1F1C</color>
+    <color name="call_surface">#33FFFFFF</color>
+    <color name="call_text_secondary">#B3FFFFFF</color>
+    <color name="call_accept">#FF2E7D32</color>
+    <color name="call_decline">#FFD32F2F</color>
+</resources>

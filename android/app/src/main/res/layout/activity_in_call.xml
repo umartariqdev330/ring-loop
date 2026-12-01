@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_call_screen"
+    android:fitsSystemWindows="true"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="32dp"
+    android:paddingBottom="24dp">
+
+    <TextView
+        android:id="@+id/brand"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_call_chip"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:text="@string/app_name"
+        android:textColor="@color/call_text_secondary"
+        android:textSize="13sp" />
+
+    <!-- Contact initial, or a phone icon for numbers without a name. -->
+    <FrameLayout
+        android:layout_width="112dp"
+        android:layout_height="112dp"
+        android:layout_marginTop="40dp"
+        android:background="@drawable/bg_call_avatar"
+        android:elevation="8dp">
+
+        <TextView
+            android:id="@+id/avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:textColor="#FFFFFFFF"
+            android:textSize="44sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/avatarIcon"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_call_white" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
+        android:textColor="#FFFFFFFF"
+        android:textSize="30sp" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/call_text_secondary"
+        android:textSize="17sp" />
+
+    <Chronometer
+        android:id="@+id/timer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/brand_light"
+        android:textSize="20sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/otherCall"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_call_chip"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:textColor="@color/call_text_secondary"
+        android:visibility="gone" />
+
+    <!-- Shown when Android asks which SIM to use. -->
+    <LinearLayout
+        android:id="@+id/simChoices"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <GridLayout
+        android:id="@+id/keypad"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:columnCount="3"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/mute"
+            style="@style/CallControlButton"
+            android:text="Mute" />
+
+        <Button
+            android:id="@+id/speaker"
+            style="@style/CallControlButton"
+            android:text="Speaker" />
+
+        <Button
+            android:id="@+id/keypadToggle"
+            style="@style/CallControlButton"
+            android:text="Keypad" />
+
+        <Button
+            android:id="@+id/swap"
+            style="@style/CallControlButton"
+            android:text="Swap"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/incomingActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/decline"
+            style="@style/CallActionButton"
+            android:background="@drawable/bg_call_decline"
+            android:text="Decline" />
+
+        <Button
+            android:id="@+id/answer"
+            style="@style/CallActionButton"
+            android:background="@drawable/bg_call_accept"
+            android:text="Answer" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/hangUp"
+        style="@style/CallActionButton"
+        android:layout_width="match_parent"
+        android:layout_marginTop="20dp"
+        android:layout_weight="0"
+        android:background="@drawable/bg_call_decline"
+        android:text="End call" />
+</LinearLayout>
