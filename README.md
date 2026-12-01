@@ -1,190 +1,549 @@
-# RingLoop
+<div align="center">
 
-An Android app (Flutter + Kotlin) that places an outgoing **cellular** call through the phone's own SIM and keeps redialing until someone answers, the attempt limit is reached, or you press **STOP**.
+# 📞 RINGLOOP
+### An Automatic Cellular Redialer for Android
 
-App ID: `com.autoredial.app`. No VoIP, backend, analytics or internet access. Everything runs on the device.
+Enter a number, press **Start**, and RingLoop dials it over your phone's own SIM — cutting
+unanswered rings on your schedule, counting down between retries, tracking every session on-device,
+and stopping the instant someone picks up.
 
-Publishing to Google Play: see [docs/play/RELEASE.md](docs/play/RELEASE.md).
+![Flutter](https://img.shields.io/badge/Flutter_3.41+-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart_3.11+-0175C2?logo=dart&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin_2.2-7F52FF?logo=kotlin&logoColor=white)
+![Android](https://img.shields.io/badge/Android_SDK_24--36-3DDC84?logo=android&logoColor=black)
+![Material 3](https://img.shields.io/badge/Material_3-00897B?logo=materialdesign&logoColor=white)
+![Telecom](https://img.shields.io/badge/Android_Telecom-InCallService-004D40)
+![Offline Only](https://img.shields.io/badge/Offline_Only-No_Internet_Permission-26A69A)
 
-## The app
+**Android Default Phone App** · App ID `com.autoredial.app` · No VoIP, no backend, no analytics,
+no call-log access — everything stays on the phone.
 
-- **First-run introduction** (3 screens) ending with setup: make RingLoop the default Phone app (required), phone permissions.
-- **Dialer tab:** live status (countdown ring while waiting, pulsing icon while calling), the current session's attempts, the number with quick picks from recent numbers, and a "Calling plan" summary. Until RingLoop is the Phone app, it shows a setup card and a **SET AS PHONE APP** button instead of START.
-- **Activity tab:** dashboard (success rate, connected, sessions, calls placed, average calls until answered) and past sessions; tap one for details and "Redial this number".
-- **Settings tab:** retry sliders, Default Phone app switch, privacy (remember number, save activity, clear activity, app permissions), help and about.
-- **Call screen** (native): answer/decline, end, mute, speaker, keypad, swap held calls, SIM picker, contact names.
+</div>
 
-## Why it must be the default Phone app
+---
 
-Android tells only the default Phone app whether an outgoing call was really answered (Telecom `ACTIVE` state) and lets it hang up its calls. An ordinary app only gets "a call exists" / "the call ended", and could learn whether it was answered only by reading the call log, which Google Play restricts to default Phone apps anyway. So auto-redial runs only while RingLoop holds the Phone-app role, and the app never requests call-log access.
+## 📋 Table of Contents
 
-Turn it ON with the **Default Phone app** switch (Android shows its own confirmation). To turn it OFF, the switch opens Android's **Default apps → Phone app**, where you pick your previous Phone app: Android does not let an app give up the role by itself. Android restarts RingLoop when the role changes, so a running session ends.
+- [About the Project](#-about-the-project)
+- [Try It in 60 Seconds](#-try-it-in-60-seconds)
+- [Features](#-features)
+- [System Architecture](#-system-architecture)
+- [Design Decisions](#-design-decisions)
+- [What Works and What Has Limits](#-what-works-and-what-has-limits)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Platform Channel Reference](#-platform-channel-reference)
+- [Release and Google Play](#-release-and-google-play)
+- [Notes](#%EF%B8%8F-notes)
 
-## How a session works
+---
 
-1. Validate number, interval (5–300 s), attempts (1–100) and ring timeout (5–120 s). There is no unlimited mode.
-2. Check the Phone-app role, permissions, and that the device can place cellular calls with a ready SIM.
-3. Place the call with `TelecomManager.placeCall`.
-4. Follow Telecom's states:
-   - `ACTIVE` → **Call connected. Auto-redial stopped.** (immediately, during the call)
-   - still `DIALING` (ringing or a network announcement) after the ring timeout → the app hangs up → **No answer – cut after N s** → countdown → next attempt
-   - ended before that → reason from Telecom's `DisconnectCause` (**Busy** only if the network says `BUSY`) → countdown → next attempt
-   - not ringing within 60 s (e.g. SIM prompt ignored) → **Call failed** → retry
-5. Stop at the attempt limit, on STOP (which also hangs up a still-ringing call), or if the role, permissions or SIM become unavailable.
+## 📖 About the Project
 
-Every async callback carries a session id and every native event a call id, so events from a stopped session or an old call are ignored. A call that was answered is never hung up by the app.
+You try to reach a busy office, a helpline, or someone whose line is engaged. Every attempt is the
+same loop: dial, listen to thirty seconds of ringing or a carrier announcement, hang up, wait, and
+dial again.
 
-## Architecture
+**RingLoop** closes that loop end to end:
+
+1. It places real **outgoing cellular calls** through your phone's physical SIM via Android's
+   `TelecomManager.placeCall` — no VoIP tricks and no internet connection.
+2. Because it holds Android's **default Phone app** role, Telecom tells it the exact moment a call
+   transitions to `ACTIVE`, so it stops immediately when someone answers and never redials a
+   connected call.
+3. If the line stays in `DIALING` past your ring timeout — ringing out or playing a carrier
+   announcement — RingLoop **hangs up automatically**, logs the reason, counts down, and places the
+   next attempt.
+4. Every completed session is saved **locally on the device** with per-attempt results, dashboard
+   stats, and one-tap redial.
+
+Everything runs through Android's real Telecom stack from `InCallService` to the native call screen
+— no mocked dialer, no `READ_CALL_LOG` workaround, and zero network traffic.
+
+---
+
+## ⚡ Try It in 60 Seconds
+
+| Step | What to do |
+|:-:|---|
+| **1** | Install RingLoop on a **physical Android phone with an active SIM** (`flutter run`). |
+| **2** | Complete the 3-screen introduction and tap **Set as Phone app** — Android shows its own role confirmation dialog. |
+| **3** | Grant phone permissions (and optionally Contacts and Notifications for caller names and call alerts). |
+| **4** | Open the **Dialer** tab, enter a number you have permission to test-call (e.g. `03001234567` or `+44…`), and review your calling plan. |
+| **5** | Press **START**. The status card switches to a pulsing icon while dialing, and the native call screen takes over. |
+| **6** | Let it ring unanswered — RingLoop cuts the call at your ring timeout, shows a live countdown ring, and redials automatically. |
+| **7** | Have the other phone answer — RingLoop immediately reports **Call connected. Auto-redial stopped.** and ends the loop. |
+| **8** | Open the **Activity** tab to inspect session stats, attempt-by-attempt outcomes, or tap **Redial this number**. |
+
+Want to verify the logic without placing cellular calls? `flutter test` and
+`./gradlew :app:testDebugUnitTest` exercise the Dart retry engine, UI flows, and pure-Kotlin call
+tracker deterministically.
+
+---
+
+## ✨ Features
+
+### 📞 Auto-Redial
+- **Real cellular calling** through the device's physical SIM using `TelecomManager.placeCall`
+- **Instant stop on answer** — watches Telecom's `ACTIVE` state and never hangs up or redials an
+  answered call
+- **Configurable auto-cut** — hangs up calls still in `DIALING` after your chosen ring timeout
+  (5–120 s) so carrier announcements do not burn through a session
+- **Live session feedback** — countdown ring while waiting between retries, pulsing indicator while
+  calling, and a live attempt log on the Dialer tab
+- **Bounded calling plans** — configure wait time (5–300 s), max attempts (1–100), and ring timeout
+  (5–120 s), or press **STOP** at any time to cancel and hang up a still-ringing call
+
+### 📱 Native Call Screen
+- **Complete default Phone app experience** built in Kotlin (`InCallActivity` + `AutoRedialInCallService`)
+- **Full in-call controls** — answer/decline over the lock screen, end call, mute, speaker, DTMF
+  keypad, hold & swap between calls, and proximity screen-off
+- **Dual-SIM support** — inline SIM chooser when Android requests a phone account
+- **Contact names & notifications** — optional contact lookup on the call screen plus incoming and
+  ongoing call notifications (`CallNotifications` / `CallActionReceiver`)
+- **`DIAL` intent handling** — `DialActivity` accepts numbers tapped from Contacts and other apps
+
+### 📊 Activity and Privacy
+- **Activity dashboard** — success rate, connected count, total sessions, calls placed, and average
+  calls until answered
+- **Session detail & quick picks** — inspect every attempt in a past session, tap **Redial this
+  number**, or pick from recent numbers on the Dialer tab
+- **Private by design** — no account, no ads, no analytics, no internet permission, and no call-log
+  or SMS access; logs redact numbers (`+92300******7`) and history can be paused or cleared in one tap
+
+---
+
+## 🏗 System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Flutter["📱 Flutter UI & State"]
+        UI["Screens & Widgets<br/>Dialer · Activity · Settings"]
+        CTRL["AutoRedialController<br/>Retry Engine + Countdown"]
+        STORE[("SharedPreferences<br/>Settings + 200 Sessions")]
+    end
+
+    subgraph Bridge["🔌 Platform Channels"]
+        MC["MethodChannel<br/>com.autoredial.app/call"]
+        EC["EventChannel<br/>com.autoredial.app/call_events"]
+    end
+
+    subgraph Kotlin["⚙️ Native Android (Kotlin)"]
+        CH["CallChannelHandler<br/>Permissions + Role"]
+        CM["AndroidCallManager<br/>SIM + Capability Checks"]
+        OBS["DialerCallObserver<br/>+ DialerCallTracker"]
+        ICS["AutoRedialInCallService<br/>CallRegistry + InCallActivity"]
+    end
+
+    subgraph OS["📡 Android Telecom"]
+        TM["TelecomManager<br/>placeCall"]
+        SIM[("Physical SIM<br/>Mobile Network")]
+    end
+
+    UI <--> CTRL
+    UI <--> STORE
+    CTRL -- commands --> MC --> CH --> CM --> TM --> SIM
+    SIM <--> ICS
+    ICS -- call states --> OBS -- lifecycle events --> EC --> CTRL
+```
+
+**The call lifecycle**
 
 ```
-Flutter UI (tabs, onboarding)
-   ↓
-AutoRedialController        retry engine, session state, countdown
-SettingsController / HistoryController / SessionRecorder
-   ↓
-CallService / AndroidCallService
-   ↓  MethodChannel  com.autoredial.app/call
-   ↓  EventChannel   com.autoredial.app/call_events
-Kotlin
-   CallChannelHandler       channel, runtime permissions, Phone-app role request
-   AndroidCallManager       checks role/permissions/SIM, placeCall
-   DialerCallObserver       follows the call via Telecom states, cuts on ring timeout
-   DialerCallTracker        pure-Kotlin state machine (unit tested)
-   TelephonyCapabilityChecker
-   dialer/
-      AutoRedialInCallService  receives every call from Telecom
-      CallRegistry             shared list of current calls
-      InCallActivity           call screen
-      DialActivity             handles "Dial" from Contacts and other apps
-      CallNotifications / CallActionReceiver   incoming + ongoing call notification
-   ↓
-Android Telecom → physical SIM → mobile network
+number + policy → role / permission / SIM checks → TelecomManager.placeCall
+      → DIALING (start ring timeout) → ACTIVE (stop immediately)
+                                     | DISCONNECTED (reason → countdown → next attempt)
 ```
 
-```
-lib/
-├── main.dart          app wiring + Android-only gate
-├── theme/app_theme.dart
-├── controllers/       auto_redial_controller (retry engine), settings_controller,
-│                      history_controller (stats), session_recorder
-├── models/            auto_redial_state, call_attempt, call_error, call_state,
-│                      retry_policy, session_record
-├── services/          call_service, android_call_service, settings_service,
-│                      history_service
-├── screens/           root_screen (tabs), onboarding_screen, dialer_screen,
-│                      activity_screen, session_detail_screen, settings_screen,
-│                      setup_flows (permission / Phone-app dialogs)
-├── widgets/           status_card, phone_number_card, retry_settings_card,
-│                      phone_app_card, attempt_history, session_tile, stat_tile,
-│                      brand_mark, card_title
-└── utils/             phone_number_utils, format_utils
-android/app/src/main/kotlin/com/autoredial/app/
-├── MainActivity.kt
-├── channel/CallChannelHandler.kt
-├── telephony/   AndroidCallManager, DialerCallObserver, DialerCallTracker,
-│                TelephonyCapabilityChecker, PhonePermissions
-└── dialer/      AutoRedialInCallService, CallRegistry, InCallActivity,
-                 DialActivity, CallNotifications, CallActionReceiver,
-                 CallDisplay, DefaultDialer
-```
+Every async callback in Dart captures the monotonic `_sessionId` it was created for, and every
+native event carries the `callId` returned by `startCall`. Stale timers, late Telecom callbacks, or
+events from a stopped session are dropped cleanly instead of leaking into a new run — and once a
+call reaches `ACTIVE`, RingLoop stops tracking and never disconnects it.
 
-### Channel API
+---
 
-| Method | Result |
+## 🎨 Design Decisions
+
+> Android's telephony restrictions were treated as **constraints to design cleanly around**, not
+> rules to hack past. Every architectural choice below follows directly from how Telecom works.
+
+### Why it must be the default Phone app
+Android tells **only** the default Phone app whether an outgoing call was genuinely answered
+(Telecom's `ACTIVE` state) and allows it to disconnect an unanswered call. An ordinary app only
+hears "a call exists" / "the call ended" — the only workaround is reading the call log after the
+fact, which Google Play restricts to default Phone apps anyway. Holding the Phone-app role lets
+RingLoop know the real call state live, cut ringing calls cleanly, and avoid requesting
+`READ_CALL_LOG` altogether.
+
+### Pure-Kotlin state machine outside Android APIs
+`DialerCallTracker` contains the call-lifecycle transitions (`CONNECTING → DIALING → ACTIVE |
+DISCONNECTED`), ring-timeout cut logic, start-timeout failure, and disconnect-cause mapping with
+**zero Android framework imports**. `DialerCallObserver` is a thin adapter around `CallRegistry`
+and `Handler`. That separation lets every edge case — answered calls, auto-cuts, stale timeouts,
+disconnect reasons — run as fast JVM unit tests under JUnit 4.
+
+### Session IDs and call IDs prevent race conditions
+A redial loop juggles async channel calls, 1-second countdown timers, and OS-driven Telecom events
+that can arrive out of order or after the user hits **STOP**. Incrementing `_sessionId` whenever a
+session starts or ends, and tagging every native call with a unique `callId`, guarantees that late
+events or duplicate **START** taps can never corrupt an active session.
+
+### Conservative bounds instead of an unlimited mode
+`RetryPolicy` enforces hard bounds: wait interval **5–300 s** (default 20 s), max attempts
+**1–100** (default 20), and ring timeout **5–120 s** (default 30 s). There is intentionally no
+"unlimited" or zero-second spam mode — redialing should be controlled, predictable, and safe.
+
+### Strict number normalisation, never guessing
+`normalizePhoneNumber` converts clear formats (such as Pakistani national mobile `03001234567`,
+no-plus `923001234567`, `00`-prefixed international numbers, and standard E.164 `+44…`) into
+canonical E.164, and `CallChannelHandler` defensively re-validates E.164 on the native side.
+Ambiguous input like `3001234567`, short codes, or letters is rejected rather than silently
+misdialed.
+
+### Zero internet permission and on-device privacy
+RingLoop declares no `INTERNET` permission, no `READ_CALL_LOG`, and no `READ_SMS`. *Remember last
+number* is **off by default**, activity history is capped at 200 local sessions with a toggle and
+one-tap clear, and debug logs redact phone numbers (`+92300******7`). The native Kotlin layer never
+logs phone numbers at all.
+
+### What I deliberately left out
+
+| Cut | Why |
 |---|---|
-| `startCall {phoneNumber, ringTimeoutSeconds}` | `{success: true, callId}` or `{success: false, code, message}` |
-| `stopMonitoring` | — |
-| `getTelephonyCapabilities` | `{canPlaceCalls, message}` |
-| `checkPermissions` / `requestPermissions` | `granted` \| `denied` \| `permanentlyDenied` |
-| `openAppSettings` | — |
-| `isDefaultDialer` / `requestDefaultDialer` | `bool` |
-| `openDefaultAppsSettings` | — |
+| **Call-log and SMS permissions** | Restricted by Google Play and unnecessary once the app observes Telecom `ACTIVE` state directly through `InCallService`. |
+| **Foreground service for background retries** | Keeps the app simple and predictable: if Android reclaims the process under memory or battery pressure, the session ends cleanly rather than silently placing calls in the background. |
+| **Unlimited retry mode** | Prevents accidental runaway dialing; 100 attempts with bounded intervals covers real use without turning into a nuisance tool. |
+| **Full dialer bloat (call log, contacts directory, video, RTT, conference merge, Bluetooth picker)** | RingLoop is a focused auto-redialer that fulfills the default Phone app role cleanly; Telecom still writes the system call log and plays the system ringtone. |
+| **iOS cellular calling** | iOS does not allow third-party apps to replace the system dialer or observe/disconnect cellular calls; non-Android platforms show an explicit unsupported screen. |
 
-Events: `{callId, state: "dialing"}`, `{callId, state: "active"}`, `{callId, state: "disconnected", reason: "busy"|"noAnswer"|"endedByYou"|"endedByRemote"|"error"|"other"}`, `{callId, state: "failed"}`.
+---
 
-Error codes: `CALL_PERMISSION_DENIED`, `PHONE_NUMBER_INVALID`, `NO_CELLULAR_CAPABILITY`, `CALL_INITIATION_FAILED`, `NOT_DEFAULT_PHONE_APP`, `CALL_STATE_UNAVAILABLE`, `PLATFORM_NOT_SUPPORTED`, `SESSION_ALREADY_RUNNING`, `SESSION_NOT_RUNNING`, `UNKNOWN_ERROR`.
+## 🔍 What Works and What Has Limits
 
-## Requirements
+No feature is hidden behind optimistic labels — every boundary imposed by Android or cellular
+networks is surfaced honestly.
 
-- Flutter 3.41+ / Dart 3.11+
-- Android SDK: compileSdk 36, targetSdk 36, minSdk 24 (Flutter defaults)
-- AGP 8.11.1, Gradle 8.14, Kotlin 2.2.20, JDK 17+ (Android Studio's bundled JBR works)
-- A **physical Android phone with a working SIM** for real calls
+| Layer | Status |
+|---|---|
+| **Outgoing cellular calls** | ✅ **Real.** Placed through `TelecomManager.placeCall` over the device's physical SIM. |
+| **Answer detection** | ✅ **Real.** Uses Telecom `ACTIVE` state from `InCallService`; stops immediately when answered. |
+| **Auto-cut on ring timeout** | ✅ **Real.** Cuts calls still in `DIALING` after your configured timeout and logs **No answer – cut after N s**. |
+| **Native call screen & incoming calls** | ✅ **Real.** Full-screen `InCallActivity` over lock screen, answer/decline, mute, speaker, DTMF keypad, hold/swap, dual-SIM picker, `DIAL` intent. |
+| **Session history & stats** | ✅ **Real.** Saved on-device via `SharedPreferences` (up to 200 sessions), with instant clear and opt-out. |
+| **"Busy" status label** | ⚠️ **Network-dependent.** Shown only when the carrier sends `DisconnectCause.BUSY`. Many carriers play a busy announcement while still `DIALING`, in which case RingLoop cuts on ring timeout (**No answer – cut after N s**) — still accurate because nobody answered. |
+| **Carrier announcements that answer** | ⚠️ **Telecom-bound.** If a network actually *answers* the call to play an audio message, Telecom reports `ACTIVE` and RingLoop stops safely. (On Infinix NOTE 7 / Pakistani network testing, busy announcements played without answering.) |
+| **Dual-SIM "Ask every time"** | ⚠️ **System prompt per attempt.** Android asks which SIM to use on each call unless you set a default calling SIM for unattended retries. |
+| **Role handoff restarts** | ⚠️ **Android behavior.** Turning the Default Phone app role off opens Android's **Default apps → Phone app** (an app cannot surrender the role itself), and Android restarts RingLoop on role change, ending any running session. |
+| **Background foreground service** | ❌ **Not built.** If Android closes the app for memory or battery saving, the session ends and never restarts by itself. |
+| **iOS support** | ❌ **Not built.** Android only; iOS displays an unsupported message. |
 
-## Build and run
+### Emulator vs. physical phone
 
-```bash
-flutter pub get
-flutter run                         # phone connected over USB (USB debugging on)
-flutter build apk --release         # direct install
-flutter build appbundle --release   # Google Play (needs android/key.properties, see docs/play/RELEASE.md)
+The Android emulator validates platform-channel wiring, onboarding, UI flows, and history — but its
+virtual modem terminates outgoing calls itself and cannot genuinely answer them. **Real cellular
+behavior must be verified on a physical phone with a working SIM**, calling a number whose owner
+expects test calls:
+
+1. **They answer** → *"Call connected. Auto-redial stopped."* — no further calls.
+2. **Unanswered / busy line** → cut after the ring timeout, countdown ring, next attempt.
+3. **Never answered (max attempts = 3)** → stops cleanly with *"Maximum attempts reached."*
+4. **STOP during countdown or while ringing** → no further calls; ringing call is hung up.
+5. **Not the default Phone app** → setup card shown, no calls placed.
+6. **Airplane mode / no SIM** → clear error message, no retry loop.
+7. **Incoming call while default Phone app** → RingLoop's call screen appears; answer, decline, and end work.
+
+---
+
+## 🛠 Tech Stack
+
+| Layer | Technologies | Why |
+|---|---|---|
+| **App UI** | Flutter 3.41+, Dart 3.11+, Material 3 | Single teal design system (`Brand.seed = #00897B`) across onboarding, Dialer, Activity, and Settings |
+| **State management** | `ChangeNotifier` controllers | Lightweight, zero external state-management dependencies, straightforward to test with `fake_async` |
+| **Local storage** | `shared_preferences` (`^2.5.3`) | Persists retry settings, privacy flags, and up to 200 JSON-serialized sessions strictly on-device |
+| **Platform bridge** | `MethodChannel` + `EventChannel` | Explicit, typed boundary between Flutter retry logic and Android Telecom without third-party telephony plugins |
+| **Native telephony** | Kotlin 2.2.20, Android `TelecomManager`, `InCallService`, `RoleManager` | Direct access to real call states (`DIALING`, `ACTIVE`, `DISCONNECTED`), disconnect causes, and native call UI |
+| **Native call screen** | Android XML Views (`InCallActivity`, `DialActivity`) | Instant cold-start over the lock screen without waiting for the Flutter engine |
+| **Testing** | `flutter_test`, `fake_async`, JUnit 4.13.2 | Deterministic timer tests in Dart + fast JVM tests for the pure-Kotlin `DialerCallTracker` |
+| **Build toolchain** | AGP 8.11.1, Gradle 8.14, JDK 17+, Android SDK 24–36 | Matches current Flutter defaults with optional upload-key signing via `android/key.properties` |
+
+### Data and permissions model
+
+Everything lives in the app's private on-device storage — no database server, no remote sync, no
+telemetry.
+
 ```
-
-## Permissions
+SharedPreferences (on-device only)
+ ├── retry_interval_seconds / max_attempts / ring_timeout_seconds
+ ├── remember_number / last_number   (off by default)
+ ├── save_history / onboarding_done
+ └── session_history_v1              (JSON list, capped at 200 sessions)
+```
 
 | Permission | Why |
 |---|---|
-| Default Phone app role | Know whether calls were answered, hang up unanswered calls, handle all calls |
-| `CALL_PHONE` | Place the call (granted with the role) |
-| `READ_PHONE_STATE` | Check whether a call is in progress and the SIM state (granted with the role) |
-| `READ_CONTACTS` (optional) | Contact names on the call screen |
-| `POST_NOTIFICATIONS` (optional, Android 13+) | Incoming / ongoing call notifications |
-| `USE_FULL_SCREEN_INTENT`, `WAKE_LOCK` (install-time) | Incoming-call screen over the lock screen; screen off near the ear |
+| **Default Phone app role** | Know whether calls were answered (`ACTIVE`), hang up unanswered calls, and handle all calls |
+| `CALL_PHONE` | Place outgoing calls via `TelecomManager` (granted with the Phone-app role) |
+| `READ_PHONE_STATE` | Check active call state and SIM readiness (granted with the Phone-app role) |
+| `READ_CONTACTS` *(optional)* | Display contact names on the native call screen (never copied or stored) |
+| `POST_NOTIFICATIONS` *(optional, Android 13+)* | Show incoming and ongoing call notifications |
+| `USE_FULL_SCREEN_INTENT`, `WAKE_LOCK` *(install-time)* | Incoming-call screen over the lock screen and proximity screen-off near the ear |
 
-No call-log, SMS or internet permission.
+No `READ_CALL_LOG`, no `READ_SMS`, and no `INTERNET` permission.
 
-## Limitations
+---
 
-- **"Busy"** is shown only when the network reports it. Many networks play the busy announcement while the call is still ringing and never send `BUSY`; those attempts show **No answer – cut after N s**, which is still correct: nobody answered.
-- If a network *answers* the call itself to play an announcement, Telecom reports `ACTIVE` and the app stops as if someone answered. (On the Infinix NOTE 7 / Pakistani network test, busy announcements were played without answering.)
-- The call screen is minimal: no call history, contacts list, conference merge, video, RTT or Bluetooth device picker. Telecom still writes the call log and plays the ringtone.
-- Dual-SIM phones set to "Ask every time" show SIM buttons on every attempt; set a default calling SIM for unattended retries.
-- No foreground service: if Android closes the app (memory, battery saving), the session simply ends and never restarts by itself.
-- Android only; iOS shows an "unsupported" message.
+## 📁 Project Structure
 
-## Phone number formats
+```
+RingLoop/
+├── lib/
+│   ├── main.dart                     App wiring + Android-only platform gate
+│   ├── app_info.dart                 App display name constant
+│   ├── theme/app_theme.dart          Material 3 teal brand palette & component themes
+│   ├── controllers/
+│   │   ├── auto_redial_controller.dart  Retry engine, session IDs, countdown timer
+│   │   ├── settings_controller.dart     Retry policy & privacy preferences state
+│   │   ├── history_controller.dart      Session list, recent numbers, dashboard stats
+│   │   └── session_recorder.dart        Records finished sessions into history
+│   ├── models/                       auto_redial_state, call_attempt, call_error,
+│   │                                 call_state, retry_policy, session_record
+│   ├── services/
+│   │   ├── call_service.dart            Abstract telephony interface
+│   │   ├── android_call_service.dart    MethodChannel + EventChannel client
+│   │   ├── settings_service.dart        SharedPreferences wrapper for settings
+│   │   └── history_service.dart         On-device JSON persistence (max 200 sessions)
+│   ├── screens/                      root_screen, onboarding_screen, dialer_screen,
+│   │                                 activity_screen, session_detail_screen,
+│   │                                 settings_screen, setup_flows
+│   ├── widgets/                      status_card, phone_number_card, retry_settings_card,
+│   │                                 phone_app_card, attempt_history, session_tile,
+│   │                                 stat_tile, brand_mark, card_title
+│   └── utils/                        phone_number_utils (E.164 + redaction), format_utils
+│
+├── android/app/src/main/kotlin/com/autoredial/app/
+│   ├── MainActivity.kt               FlutterEngine wiring + permission/role result forwarding
+│   ├── channel/
+│   │   └── CallChannelHandler.kt     MethodChannel & EventChannel bridge + defensive E.164 check
+│   ├── telephony/
+│   │   ├── AndroidCallManager.kt     Role/permission/SIM checks + TelecomManager.placeCall
+│   │   ├── DialerCallObserver.kt     Follows CallRegistry states + ring/start timeouts
+│   │   ├── DialerCallTracker.kt      Pure-Kotlin state machine (JVM unit-tested)
+│   │   ├── TelephonyCapabilityChecker.kt  Hardware & SIM readiness checks
+│   │   └── PhonePermissions.kt       Required vs. optional runtime permissions
+│   └── dialer/
+│       ├── AutoRedialInCallService.kt  Receives all Telecom calls when default Phone app
+│       ├── CallRegistry.kt           Shared list of live calls & audio-state helpers
+│       ├── InCallActivity.kt         Native call screen (answer/decline, keypad, hold/swap, SIM)
+│       ├── DialActivity.kt           Handles ACTION_DIAL intents from Contacts & other apps
+│       ├── CallNotifications.kt      Incoming & ongoing call notifications
+│       ├── CallActionReceiver.kt     Notification action buttons (answer/decline/hang up)
+│       ├── CallDisplay.kt            Contact lookup & caller label formatting
+│       └── DefaultDialer.kt          RoleManager / TelecomManager default-dialer helpers
+│
+├── test/                             Dart unit & widget tests (fake_call_service, fake_async)
+├── android/app/src/test/             JUnit 4 tests for DialerCallTracker
+├── docs/play/
+│   ├── RELEASE.md                    Upload keystore, AAB build & Play Console checklist
+│   ├── listing.md                    Store listing, Data safety & permission declarations
+│   ├── privacy-policy.md             Public privacy policy text
+│   └── graphics/                     Icon, feature graphic & store screenshots
+└── pubspec.yaml
+```
 
-| Input | Result |
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+- Flutter 3.41+ / Dart 3.11+
+- Android SDK (`compileSdk 36`, `targetSdk 36`, `minSdk 24`)
+- JDK 17+ (Android Studio's bundled JBR works)
+- A **physical Android phone with a working SIM** (USB debugging enabled) for real cellular calls
+
+### 1. Install dependencies
+
+```bash
+flutter pub get
+```
+
+### 2. Run on a connected Android phone
+
+```bash
+flutter run
+```
+
+### 3. Build release artifacts
+
+```bash
+flutter build apk --release         # Direct install
+flutter build appbundle --release   # Google Play upload (requires android/key.properties)
+```
+
+> **Signing note:** Without `android/key.properties`, release builds fall back to the debug key so
+> local release builds still succeed. Google Play rejects debug-signed bundles — see
+> [docs/play/RELEASE.md](docs/play/RELEASE.md) to configure your upload key.
+
+### 4. Run tests and static analysis
+
+```bash
+flutter analyze
+flutter test                                    # Dart unit + widget tests
+cd android && ./gradlew :app:testDebugUnitTest  # Pure-Kotlin call tracker tests (requires JAVA_HOME)
+```
+
+Test coverage includes number normalization, retry-policy bounds, answered → immediate stop, max
+attempts, STOP during countdown and during a ringing call, stale events after STOP and from prior
+sessions, duplicate START protection, refusing to start without the Phone-app role, busy /
+no-answer labels, mid-session permission revocation, session history & dashboard stats, onboarding
+and tab navigation, and the native `DialerCallTracker` state machine.
+
+---
+
+## 📡 Platform Channel Reference
+
+<details>
+<summary><b>MethodChannel — <code>com.autoredial.app/call</code></b></summary>
+
+| Method | Arguments | Result |
+|---|---|---|
+| `startCall` | `{phoneNumber, ringTimeoutSeconds}` | `{success: true, callId}` or `{success: false, code, message}` |
+| `stopMonitoring` | — | `null` (also hangs up a still-ringing tracked call) |
+| `getTelephonyCapabilities` | — | `{canPlaceCalls, message}` |
+| `checkPermissions` | — | `"granted"` \| `"denied"` |
+| `requestPermissions` | — | `"granted"` \| `"denied"` \| `"permanentlyDenied"` |
+| `openAppSettings` | — | `null` |
+| `isDefaultDialer` | — | `bool` |
+| `requestDefaultDialer` | — | `bool` |
+| `openDefaultAppsSettings` | — | `null` |
+
+### `startCall`
+
+Places one outgoing cellular call and begins observing it through `DialerCallObserver`.
+
+**Success response**
+```json
+{ "success": true, "callId": 4 }
+```
+
+**Failure response**
+```json
+{
+  "success": false,
+  "code": "NOT_DEFAULT_PHONE_APP",
+  "message": "Set RingLoop as the default Phone app"
+}
+```
+
+</details>
+
+<details>
+<summary><b>EventChannel — <code>com.autoredial.app/call_events</code></b></summary>
+
+Every event carries the `callId` returned by `startCall`.
+
+| Event payload | Meaning |
+|---|---|
+| `{"callId": 4, "state": "dialing"}` | Call is ringing (or playing a pre-answer carrier announcement); ring timeout is active |
+| `{"callId": 4, "state": "active"}` | The other side answered; RingLoop stops tracking and ends the retry loop |
+| `{"callId": 4, "state": "disconnected", "outcome": "notConnected", "reason": "..."}` | Unanswered call ended or was cut by the ring timeout |
+| `{"callId": 4, "state": "failed"}` | Call never reached `DIALING` within 60 s (e.g. SIM chooser ignored) |
+
+**Disconnect reasons (`reason`):** `busy`, `noAnswer`, `endedByYou`, `endedByRemote`, `error`, `other`.
+
+</details>
+
+<details>
+<summary><b>Error codes</b></summary>
+
+Native failures map to structured `CallErrorCode` values so the UI never displays raw platform
+exceptions:
+
+| Code | When |
+|---|---|
+| `NOT_DEFAULT_PHONE_APP` | RingLoop does not currently hold the default Phone app role |
+| `CALL_PERMISSION_DENIED` | `CALL_PHONE` or `READ_PHONE_STATE` missing or revoked |
+| `PHONE_NUMBER_INVALID` | Number failed normalization or E.164 validation |
+| `NO_CELLULAR_CAPABILITY` | Device lacks telephony hardware or has no ready SIM |
+| `CALL_INITIATION_FAILED` | Another call is already active or `placeCall` threw |
+| `CALL_STATE_UNAVAILABLE` | Call state could not be observed |
+| `PLATFORM_NOT_SUPPORTED` | Running on a non-Android platform |
+| `SESSION_ALREADY_RUNNING` | `start()` called while a session is active |
+| `SESSION_NOT_RUNNING` | Session ended before an async setup step completed |
+| `UNKNOWN_ERROR` | Policy out of range or unexpected failure |
+
+</details>
+
+<details>
+<summary><b>Phone number formats</b></summary>
+
+| Input | Normalized E.164 |
 |---|---|
 | `03001234567` | `+923001234567` |
 | `923001234567` | `+923001234567` |
 | `+923001234567` / `00923001234567` | `+923001234567` |
-| Any valid E.164 (`+44…`) | unchanged |
+| Any valid E.164 (`+441234567890`, etc.) | unchanged |
 
 Ambiguous input (e.g. `3001234567`, short codes, letters) is rejected rather than guessed.
 
-## Testing
+</details>
 
-```bash
-flutter analyze
-flutter test                                   # Dart unit + widget tests
-cd android && ./gradlew :app:testDebugUnitTest # Kotlin unit tests (set JAVA_HOME)
-```
+---
 
-Covered: number normalization; retry-policy bounds; answered → stop (no further attempts); max attempts; STOP during countdown and during a call; stale events after STOP and from a previous session; duplicate START; refusing to start without the Phone-app role; busy / no-answer labels; permission revoked mid-session; session history, stats and recording; onboarding and tab navigation; native call tracker (answer, ring-timeout cut, disconnect causes, stale timeouts).
+## 🚢 Release and Google Play
 
-The emulator validates the wiring and UI, but its modem ends outgoing calls itself and cannot answer them. **Real cellular behavior must be tested on a physical phone with a real SIM**, calling a number whose owner knows test calls are coming:
+Everything needed to ship RingLoop is tracked under [`docs/play/`](docs/play/):
 
-1. They answer → "Call connected. Auto-redial stopped."; no further calls.
-2. They don't answer / line is busy → call is cut after the set time, countdown, next attempt.
-3. Never answered with max attempts 3 → stops with "Maximum attempts reached".
-4. STOP during countdown or while ringing → no further call; ringing call is hung up.
-5. RingLoop not the Phone app → setup card, no calls.
-6. Airplane mode / no SIM → clear error, no retry loop.
-7. Incoming call while RingLoop is the Phone app → its call screen; answer/decline/end work.
+| Asset | File | Notes |
+|---|---|---|
+| **Release checklist** | [`docs/play/RELEASE.md`](docs/play/RELEASE.md) | Creating the upload keystore (`android/key.properties`), building `app-release.aab`, and closed-testing steps (12 testers / 14 days for new personal accounts) |
+| **Store listing & declarations** | [`docs/play/listing.md`](docs/play/listing.md) | Play Console copy, Data safety answers, content rating, and Default Phone handler / `USE_FULL_SCREEN_INTENT` declarations |
+| **Privacy policy** | [`docs/play/privacy-policy.md`](docs/play/privacy-policy.md) | Ready to host on GitHub Pages or any static URL |
+| **Store graphics** | [`docs/play/graphics/`](docs/play/graphics/) | 512×512 icon, 1024×500 feature graphic, and 5 phone screenshots (1080×1920) |
 
-## Troubleshooting
+> **Review note:** Google Play reviewers verify that RingLoop genuinely works as a default Phone app
+> (incoming calls, outgoing calls, `DIAL` intent) and does not request Call Log or SMS permissions.
+> Be aware that reviewers can occasionally ask for built-in call history or contacts screens inside
+> a default Phone app.
 
-- **"Setup needed":** set RingLoop as the default Phone app (Settings tab → Default Phone app, or Android Settings → Apps → Default apps → Phone app).
-- **No SIM / "No ready SIM card was found":** insert a working SIM, unlock it (PIN), and make sure it has service.
-- **Call cannot be started:** check SIM, mobile signal, airplane mode, and that no other call is active.
-- **"Busy" never shows:** expected on many networks; see Limitations.
-- **Retries stopped in the background:** Android closed the app. Keep it open, or exempt it from battery optimisation.
+---
 
-## Privacy
+## ⚠️ Notes
 
-- Local only: no account, analytics, crash reporting, cloud or internet permission.
-- The number is stored only if *Remember last number* is on (off by default).
-- Finished sessions (number, times, attempt results) are kept on the phone for the Activity tab, up to 200. Turn off **Save activity** to stop saving; **Clear activity** deletes them.
-- Logs redact numbers (`+92300******7`); the native layer never logs numbers.
-- Public policy text: [docs/play/privacy-policy.md](docs/play/privacy-policy.md).
+### Troubleshooting
+
+- **"Setup needed":** Set RingLoop as the default Phone app (**Settings → Default Phone app**, or
+  Android **Settings → Apps → Default apps → Phone app**).
+- **"No ready SIM card was found":** Insert an active SIM, unlock its PIN, and verify mobile service
+  (airplane mode off).
+- **Call cannot be started:** Check SIM readiness, signal, airplane mode, and that no other call is
+  currently active.
+- **"Busy" never appears:** Expected on carriers that play a busy announcement without sending
+  `DisconnectCause.BUSY`; the call is still cut cleanly at your ring timeout.
+- **Retries stopped in the background:** Android closed the app to save memory or battery. Keep
+  RingLoop open during a session, or exempt it from battery optimisation.
+
+### Where I would go next
+
+1. **Optional foreground service** — let long retry sessions survive backgrounding with an
+   explicit ongoing notification and one-tap **STOP**, rather than ending if Android reclaims the
+   app.
+2. **Audio-route picker on the call screen** — add Bluetooth headset / earpiece switching alongside
+   speaker and mute.
+3. **Lightweight contacts & recents view inside the dialer** — makes RingLoop more comfortable as a
+   daily default Phone app and reduces Google Play default-handler review risk.
+4. **Reusable calling presets** — one-tap profiles (e.g. *Quick busy retry* vs. *Patient office
+   callback*) instead of adjusting all three sliders each time.
+
+**On privacy.** RingLoop has no accounts, no cloud, no analytics, and no `INTERNET` permission.
+Numbers and session history never leave your phone; see
+[`docs/play/privacy-policy.md`](docs/play/privacy-policy.md) for the full policy text.
+
+<div align="center">
+
+---
+
+**Muhammad Umar Tariq** · RingLoop (`com.autoredial.app`)
+
+</div>
